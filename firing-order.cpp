@@ -30,8 +30,10 @@
 //    firing-order --render-all folder 30       render every engine
 //
 //    firing-order --test                       check every engine on this computer
+//    firing-order --export engines.json        write the engines to a file you can edit
+//    firing-order --engines engines.json       use the engines from that file, also before the commands above
 //
-//  ADD YOUR OWN ENGINE: see makeEngines(), section 5. Loudness is set automatically.
+//  ADD YOUR OWN ENGINE: see makeEngines(), section 5, or --export for a file. Loudness is set automatically.
 // =============================================================================
 
 // Define FIRING_ORDER_NO_APP to include the simulation in another program: no audio output, screen, keys or main().
@@ -82,6 +84,7 @@
 #include <cstring>
 #include <filesystem>
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -228,7 +231,7 @@ enum class Valve { None, BlowOff, Flutter };
 struct CylSpec  { double fireDeg; int bank; double headerLen; int header; }; // header -1 = its own
 struct PipeSpec { double len, dia, lossHz, gain; };                          // metres, metres, Hz, 0..1
 
-struct EngineSpec {
+struct EngineSpec {                              // new settings also go in engineFields(), section 5
     std::string name, blurb;
     Kind   kind = Kind::FourStroke;
     bool   diesel = false;
@@ -2076,6 +2079,268 @@ static std::vector<double> even(int n, double cycle = 720) {
     return list;
 }
 
+// ---- engines from a file: --engines and --export ------------------------------------------
+// The JSON names are the names in EngineSpec. Settings left out keep their defaults.
+
+struct Json {
+    enum Type { Null, Bool, Number, Text, Array, Object } type = Null;
+    double num = 0; std::string text;            // a true Bool has num 1
+    std::vector<std::string> keys;               // of an Object, in step with items
+    std::vector<Json> items;
+    int line = 0;
+};
+
+struct BadFile { int line; std::string why; };
+
+class JsonReader {
+public:
+    explicit JsonReader(const std::string& t) : s(t) {}
+    Json read() {
+        if (s.compare(0, 3, "\xEF\xBB\xBF") == 0) p = 3;                       // Windows editors may add this mark
+        Json j = value(0); space();
+        if (p < s.size()) fail("unexpected text after the end");
+        return j;
+    }
+private:
+    const std::string& s; size_t p = 0; int line = 1;
+
+    [[noreturn]] void fail(const std::string& why) const { throw BadFile{line, why}; }
+    void space() { for (; p < s.size() && std::strchr(" \t\r\n", s[p]) && s[p]; ++p) if (s[p] == '\n') ++line; }
+    bool take(char c) { space(); if (p >= s.size() || s[p] != c) return false; ++p; return true; }
+    std::string text() {
+        std::string r;
+        if (!take('"')) fail("expected a \"");
+        for (;; ++p) {
+            if (p >= s.size() || s[p] == '\n') fail("a \" is missing at the end of the text");
+            if (s[p] == '"') { ++p; return r; }
+            if (s[p] == '\\' && (++p >= s.size() || !std::strchr("\"\\/", s[p]) || !s[p])) fail("only \\\", \\\\ and \\/ may follow a backslash");
+            if (s[p] < 32 || s[p] > 126) fail("only plain English letters, digits and signs work in text");      // it goes to the terminal
+            r += s[p];
+        }
+    }
+    Json value(int depth) {
+        if (depth > 8) fail("too many brackets inside each other");
+        space();
+        Json j; j.line = line;
+        const char c = p < s.size() ? s[p] : '\0';
+        if (c == '{' || c == '[') {
+            const char end = c == '{' ? '}' : ']';
+            ++p; j.type = c == '{' ? Json::Object : Json::Array;
+            if (take(end)) return j;
+            do {
+                if (c == '{') {
+                    space();
+                    const std::string key = text();
+                    if (std::find(j.keys.begin(), j.keys.end(), key) != j.keys.end()) fail("\"" + key + "\" is there twice");
+                    if (!take(':')) fail("expected a : after \"" + key + "\"");
+                    j.keys.push_back(key);
+                }
+                j.items.push_back(value(depth + 1));
+            } while (take(','));
+            if (!take(end)) fail(std::string("expected a , or a ") + end);
+        } else if (c == '"') { j.type = Json::Text; j.text = text(); }
+        else if (c == '-' || (c >= '0' && c <= '9')) {
+            const size_t n = std::min(s.find_first_not_of("0123456789+-.eE", p), s.size()) - p;
+            const std::string t = s.substr(p, n); char* e = nullptr;
+            j.type = Json::Number; j.num = std::strtod(t.c_str(), &e);
+            if (*e || !std::isfinite(j.num)) fail(t + " is not a number");
+            p += n;
+        } else {
+            for (const char* w : {"true", "false", "null"}) {
+                if (s.compare(p, std::strlen(w), w) != 0) continue;
+                p += std::strlen(w); j.type = *w == 'n' ? Json::Null : Json::Bool; j.num = *w == 't';
+                return j;
+            }
+            fail(p < s.size() ? "expected a value" : "the file ends too early");
+        }
+        return j;
+    }
+};
+
+// Every setting with its limits, for reading and writing. A new one in EngineSpec needs a place here too.
+template <class V, class S> static void engineFields(V& f, S& s) {
+    f("name", s.name); f("blurb", s.blurb);
+    f("kind", s.kind, {"four-stroke", "two-stroke", "rotary"});
+    f("diesel", s.diesel); f("pumpInjector", s.pumpInjector); f("flap", s.flap); f("plain", s.plain);
+    f("cyl", s.cyl);
+    f("litres", s.litres, 0.01, 100); f("boreStroke", s.boreStroke, 0.3, 4); f("compression", s.compression, 3, 30); f("rodRatio", s.rodRatio, 1, 5);
+    f("idle", s.idle, 200, 8000); f("redline", s.redline, 800, 25000); f("inertia", s.inertia, 0.001, 100);
+    f("breath", s.breath, 0.2, 4); f("evo", s.evo, 60, 300); f("evc", s.evc, 200, 500); f("ivo", s.ivo, 60, 500); f("ivc", s.ivc, 400, 700);
+    f("walls", s.walls, 0, 5); f("friction", s.friction, 0.1, 5); f("burnVar", s.burnVar, 0, 0.5); f("burnDur", s.burnDur, 15, 120);
+    f("headerDia", s.headerDia, 0.005, 0.3); f("exhaust", s.exhaust);
+    f("crossAfter", s.crossAfter, -1, 7); f("crossMix", s.crossMix, 0, 1);
+    f("steep", s.steep, 0, 3); f("topRasp", s.topRasp, 0, 2); f("exNoise", s.exNoise, 0, 4); f("idleHiss", s.idleHiss, 0, 4);
+    f("intakeHiss", s.intakeHiss, 0, 4); f("turboHiss", s.turboHiss, 0, 4); f("airHz", s.airHz, 200, 20000);
+    f("deep", s.deep, 0, 2); f("puffs", s.puffs, 0, 1); f("chatter", s.chatter, 0, 1);
+    f("runnerLen", s.runnerLen, 0.02, 3); f("plenum", s.plenum, 0.1, 100); f("ductLen", s.ductLen, 0.02, 5);
+    f("blown", s.blown, {"none", "turbo", "roots"}); f("boostBar", s.boostBar, 0, 4); f("spool", s.spool, 0.1, 10); f("whistle", s.whistle, 0, 5);
+    f("bov", s.bov, {"none", "blow-off", "flutter"});
+    f("bare", s.bare, 0, 1); f("crackle", s.crackle, 0, 1); f("brakeCrackle", s.brakeCrackle, 0, 1); f("catalyst", s.catalyst, 0, 1);
+    f("exLevel", s.exLevel, 0, 4); f("inLevel", s.inLevel, 0, 4); f("mechLevel", s.mechLevel, 0, 4); f("gearWhine", s.gearWhine, 0, 4);
+    f("dryClutch", s.dryClutch, 0, 1); f("block", s.block);
+    f("mass", s.mass, 20, 100000); f("vmax", s.vmax, 10, 600); f("gears", s.gears, 1, 18);
+    f("spread", s.spread, 1, 20); f("shiftTime", s.shiftTime, 0.02, 2); f("grip", s.grip, 0.05, 5); f("squeal", s.squeal, 0, 3); f("pedalTime", s.pedalTime, 0.02, 3);
+    f("propeller", s.propeller); f("propGear", s.propGear, 0.1, 3); f("propBlades", s.propBlades, 1, 12); f("propLevel", s.propLevel, 0, 4);
+    f("reductionStart", s.reductionStart); f("startLoud", s.startLoud, 0, 10); f("startClatter", s.startClatter, 0, 2);
+    f("starterGear", s.starterGear, 0, 2); f("starterDecay", s.starterDecay, 0, 100); f("fadeCrank", s.fadeCrank); f("spragStart", s.spragStart);
+    f("caseLevel", s.caseLevel, 0, 4); f("coldTurns", s.coldTurns, 0, 6); f("startOpen", s.startOpen, 0, 1); f("startBypass", s.startBypass, 0, 2);
+    f("bypassRev", s.bypassRev, 0, 1); f("bypassHold", s.bypassHold, 0, 20); f("bypassClose", s.bypassClose, 0, 20); f("startHiss", s.startHiss, 0, 2);
+    f("startFast", s.startFast, 0, 2000); f("startFlare", s.startFlare, 0, 4);
+}
+template <class V, class C> static void cylFields(V& f, C& c) {
+    f("fireDeg", c.fireDeg, 0, 1080); f("bank", c.bank, 0, 11); f("headerLen", c.headerLen, 0.01, 5); f("header", c.header, -1, 47);
+}
+template <class V, class P> static void pipeFields(V& f, P& p) {
+    f("len", p.len, 0.01, 10); f("dia", p.dia, 0.005, 0.5); f("lossHz", p.lossHz, 50, 20000); f("gain", p.gain, 0, 1);
+}
+
+static std::string shortest(double x) {          // the fewest digits that read back as the same number
+    char b[40];
+    for (int digits = 6; digits <= 17; ++digits) { std::snprintf(b, sizeof b, "%.*g", digits, x); if (std::strtod(b, nullptr) == x) break; }
+    return b;
+}
+
+class FieldReader {
+public:
+    explicit FieldReader(const Json& o) : obj(o) { if (o.type != Json::Object) throw BadFile{o.line, "expected a {"}; }
+    void operator()(const char* key, double& x, double lo, double hi) { if (const Json* j = find(key)) x = number(*j, key, lo, hi); }
+    void operator()(const char* key, int& x, double lo, double hi) {
+        const Json* j = find(key); if (!j) return;
+        x = static_cast<int>(number(*j, key, lo, hi));
+        if (x != j->num) throw BadFile{j->line, std::string(key) + " must be a whole number"};
+    }
+    void operator()(const char* key, bool& x) { if (const Json* j = find(key, Json::Bool, "true or false")) x = j->num > 0; }
+    void operator()(const char* key, std::string& x) { if (const Json* j = find(key, Json::Text, "text in \"quotes\"")) x = j->text; }
+    template <class T> void operator()(const char* key, T& x, std::initializer_list<const char*> names) {
+        const Json* j = find(key, Json::Text, "text in \"quotes\""); if (!j) return;
+        int i = 0; std::string all;
+        for (const char* n : names) { if (j->text == n) { x = static_cast<T>(i); return; } ++i; all += std::string(all.empty() ? "" : ", ") + n; }
+        throw BadFile{j->line, std::string(key) + " must be one of: " + all};
+    }
+    void operator()(const char* key, std::vector<CylSpec>& x) {
+        const Json* j = find(key, Json::Array, "a list"); if (!j) return;
+        x.clear();
+        for (const Json& i : j->items) { CylSpec c{0, 0, 0, -1}; FieldReader f(i); cylFields(f, c); f.need("fireDeg"); f.need("headerLen"); f.done(); x.push_back(c); }
+    }
+    void operator()(const char* key, std::vector<PipeSpec>& x) {
+        const Json* j = find(key, Json::Array, "a list"); if (!j) return;
+        x.clear();
+        for (const Json& i : j->items) { PipeSpec p{0, 0, 0, 0}; FieldReader f(i); pipeFields(f, p); for (const char* k : {"len", "dia", "lossHz", "gain"}) f.need(k); f.done(); x.push_back(p); }
+    }
+    void operator()(const char* key, std::array<double, 3>& x) {
+        const Json* j = find(key, Json::Array, "a list"); if (!j) return;
+        if (j->items.size() != x.size()) throw BadFile{j->line, std::string(key) + " must have 3 numbers"};
+        for (size_t i = 0; i < x.size(); ++i) x[i] = number(j->items[i], key, 50, 15000);
+    }
+    void need(const char* key) const { if (!find(key)) throw BadFile{obj.line, std::string(key) + " is missing"}; }
+    void done() const {                          // a misspelt setting must not be ignored silently
+        for (size_t i = 0; i < obj.keys.size(); ++i)
+            if (std::find(known.begin(), known.end(), obj.keys[i]) == known.end() && obj.keys[i] != "comment")
+                throw BadFile{obj.items[i].line, "there is no setting called \"" + obj.keys[i] + "\""};
+    }
+private:
+    const Json& obj; mutable std::vector<std::string> known;
+    const Json* find(const char* key) const {
+        known.push_back(key);
+        for (size_t i = 0; i < obj.keys.size(); ++i) if (obj.keys[i] == key) return &obj.items[i];
+        return nullptr;
+    }
+    const Json* find(const char* key, Json::Type type, const char* what) const {
+        const Json* j = find(key);
+        if (j && j->type != type) throw BadFile{j->line, std::string(key) + " must be " + what};
+        return j;
+    }
+    static double number(const Json& j, const char* key, double lo, double hi) {
+        if (j.type != Json::Number || j.num < lo || j.num > hi) throw BadFile{j.line, std::string(key) + " must be a number from " + shortest(lo) + " to " + shortest(hi)};
+        return j.num;
+    }
+};
+
+// Writes "key": value pairs, but only those that differ from the defaults. Runs through both in step.
+class FieldWriter {
+public:
+    FieldWriter(const char* gap, bool everything) : sep(gap), all(everything) {}
+    std::string out;
+    std::vector<std::string> usual; bool learning = false; size_t at = 0;      // the default values
+    void operator()(const char* k, const double& x, double, double) { put(k, shortest(x)); }
+    void operator()(const char* k, const int& x, double, double) { put(k, std::to_string(x)); }
+    void operator()(const char* k, const bool& x) { put(k, x ? "true" : "false"); }
+    void operator()(const char* k, const std::string& x) { put(k, quoted(x)); }
+    template <class T> void operator()(const char* k, const T& x, std::initializer_list<const char*> names) { put(k, quoted(names.begin()[static_cast<int>(x)])); }
+    void operator()(const char* k, const std::vector<CylSpec>& x)  { put(k, list(x, [](FieldWriter& f, const CylSpec& c)  { cylFields(f, c); })); }
+    void operator()(const char* k, const std::vector<PipeSpec>& x) { put(k, list(x, [](FieldWriter& f, const PipeSpec& p) { pipeFields(f, p); })); }
+    void operator()(const char* k, const std::array<double, 3>& x) { put(k, "[" + shortest(x[0]) + ", " + shortest(x[1]) + ", " + shortest(x[2]) + "]"); }
+private:
+    const char* sep; bool all;
+    void put(const std::string& k, const std::string& v) {
+        if (learning) { usual.push_back(v); return; }
+        if (!all && usual[at++] == v) return;
+        out += (out.empty() ? "" : sep) + ("\"" + k + "\": ") + v;
+    }
+    static std::string quoted(const std::string& s) {
+        std::string r = "\"";
+        for (char c : s) { if (c == '"' || c == '\\') r += '\\'; r += c; }
+        return r + "\"";
+    }
+    template <class T, class F> static std::string list(const std::vector<T>& x, F fields) {
+        std::string r;
+        for (const T& i : x) { FieldWriter f(", ", true); fields(f, i); r += (r.empty() ? "\n      {" : ",\n      {") + f.out + "}"; }
+        return "[" + r + "\n    ]";
+    }
+};
+
+[[maybe_unused]] static std::string enginesToJson(const std::vector<EngineSpec>& specs) {
+    std::string r;
+    for (const EngineSpec& s : specs) {
+        FieldWriter f(",\n    ", false); const EngineSpec plain;
+        f.learning = true; engineFields(f, plain); f.learning = false; engineFields(f, s);
+        r += (r.empty() ? "  {\n    " : ",\n  {\n    ") + f.out + "\n  }";
+    }
+    return "[\n" + r + "\n]\n";
+}
+
+// Rules between the settings. Breaking one would crash the simulation or make it silent.
+static void checkEngine(const EngineSpec& s, int line) {
+    auto rule = [&](bool ok, const char* why) { if (!ok) throw BadFile{line, (s.name.empty() ? "an engine" : s.name) + ": " + why}; };
+    rule(!s.name.empty() && s.name.size() <= 20, "name must have 1 to 20 characters");
+    rule(s.name.find_first_of("/\\:*?\"<>|") == std::string::npos, "name is used for files, so it cannot have / \\ : * ? \" < > |");
+    rule(s.blurb.size() <= 76, "blurb must have at most 76 characters");
+    rule(!s.cyl.empty() && s.cyl.size() <= 48, "cyl must have 1 to 48 cylinders");
+    rule(!s.exhaust.empty() && s.exhaust.size() <= 8, "exhaust must have 1 to 8 pipes");
+    rule(s.kind != Kind::Rotary || s.cyl.size() % 3 == 0, "a rotary needs three entries in cyl per rotor");
+    rule(s.redline >= 1.5 * s.idle, "redline must be at least 1.5 times idle");
+    rule(s.evo < s.evc && s.ivo < s.ivc, "valves must open (evo, ivo) before they close (evc, ivc)");
+    rule(s.kind != Kind::TwoStroke || (s.evo < 175 && s.ivo < 175), "evo and ivo of a two-stroke must be below 175");
+    rule(s.blown == Blown::None || s.boostBar > 0, "a turbo or roots blower needs boostBar");
+    rule(s.crossAfter < static_cast<int>(s.exhaust.size()), "crossAfter must be the number of an exhaust pipe, from 0");
+    const double cycle = s.kind == Kind::Rotary ? 1080 : s.kind == Kind::TwoStroke ? 360 : 720;
+    std::vector<int> bankOf; std::vector<bool> used(s.cyl.size() + 12);
+    int banks = 0;
+    for (const CylSpec& c : s.cyl) {
+        rule(c.fireDeg < cycle, "fireDeg must be below 720, two-stroke 360, rotary 1080");
+        const size_t h = c.header < 0 ? bankOf.size() : static_cast<size_t>(c.header);
+        rule(h <= bankOf.size(), "header numbers must start at 0 and leave none out");
+        if (h == bankOf.size()) bankOf.push_back(c.bank);
+        rule(bankOf[h] == c.bank, "cylinders that share a header must be in the same bank");
+        used[static_cast<size_t>(c.bank)] = true; banks = std::max(banks, c.bank + 1);
+    }
+    for (int b = 0; b < banks; ++b) rule(used[static_cast<size_t>(b)], "bank numbers must start at 0 and leave none out");
+}
+
+// Throws BadFile when something is wrong.
+[[maybe_unused]] static std::vector<EngineSpec> enginesFromJson(const std::string& text) {
+    const Json file = JsonReader(text).read();
+    if (file.type != Json::Array || file.items.empty()) throw BadFile{file.line, "expected a list of engines: [ { ... }, { ... } ]"};
+    if (file.items.size() > 30) throw BadFile{file.line, "there is room for 30 engines"};
+    std::vector<EngineSpec> list;
+    for (const Json& j : file.items) {
+        EngineSpec s; FieldReader f(j); engineFields(f, s); f.done();
+        for (const char* k : {"name", "cyl", "exhaust"}) f.need(k);
+        checkEngine(s, j.line); list.push_back(s);
+    }
+    return list;
+}
+
 // =============================================================================
 //  6. MICROPHONES, SPACE AND MASTERING
 // =============================================================================
@@ -2714,8 +2979,7 @@ static std::string gMeter(double g, int width) {
 
 static std::atomic<bool> g_quit{false};
 
-static int runInteractive() {
-    const std::vector<EngineSpec> specs = makeEngines();
+static int runInteractive(const std::vector<EngineSpec>& specs) {
     Studio studio;
 
     // The audio thread owns the running engine. The screen thread hands it commands.
@@ -2955,6 +3219,9 @@ static int selfTest(const std::vector<EngineSpec>& specs) {
         std::printf("%-4s %-22s idle %5.0f (target %5.0f)   top %6.0f (redline %6.0f)   loudness %.2f\n",
                     ok ? "ok" : "FAIL", s.name.c_str(), idle, s.idle, top, s.redline, rms);
     }
+    const std::string file = enginesToJson(specs);
+    try { if (enginesToJson(enginesFromJson(file)) != file) throw BadFile{0, "an engine changed on the way"}; }
+    catch (const BadFile& b) { ++failed; std::printf("FAIL engine file, line %d: %s\n", b.line, b.why.c_str()); }
     std::printf("%s\n", failed ? "Some engines failed." : "All engines passed.");
     return failed ? 1 : 0;
 }
@@ -2972,8 +3239,32 @@ static int usage(int code) {
               "firing-order --render <n> <file.wav> [sec] [mic]    write one engine (mic: 0 outside, 1 engine bay, 2 cabin)\n"
               "firing-order --render-all <folder> [sec]       write every engine\n"
               "firing-order --test                            check every engine on this computer\n"
+              "firing-order --export <file.json> [n]         write the engines, or only engine n, to a file you can edit\n"
+              "firing-order --engines <file.json> [...]      use the engines in that file, live or with a command above\n"
               "firing-order --version");
     return code;
+}
+
+static bool loadEngines(const char* path, std::vector<EngineSpec>& specs) {
+    FILE* f = std::fopen(path, "rb");
+    if (!f) { std::fprintf(stderr, "Cannot read %s\n", path); return false; }
+    std::string text; char b[4096];
+    for (size_t n; text.size() < 4000000 && (n = std::fread(b, 1, sizeof b, f)) > 0;) text.append(b, n);
+    std::fclose(f);
+    try { specs = enginesFromJson(text); return true; }
+    catch (const BadFile& e) { std::fprintf(stderr, "%s, line %d: %s\n", path, e.line, e.why.c_str()); return false; }
+}
+
+static int exportEngines(const char* path, const std::vector<EngineSpec>& specs) {
+    std::error_code ec;
+    if (std::filesystem::exists(path, ec)) { std::fprintf(stderr, "%s is already there. Choose another name.\n", path); return 1; }
+    const std::string text = enginesToJson(specs);
+    FILE* f = std::fopen(path, "wb");
+    bool ok = f && std::fwrite(text.data(), 1, text.size(), f) == text.size();
+    if (f && std::fclose(f) != 0) ok = false;
+    if (!ok) { std::fprintf(stderr, "Cannot write %s\n", path); return 1; }
+    std::printf("Wrote %zu engine%s to %s\n", specs.size(), specs.size() == 1 ? "" : "s", path);
+    return 0;
 }
 
 int main(int argc, char** argv) {
@@ -2983,9 +3274,14 @@ int main(int argc, char** argv) {
 #else
     signal(SIGINT, [](int) { g_quit = true; }); signal(SIGTERM, [](int) { g_quit = true; });
 #endif
-    if (argc < 2) return runInteractive();
+    auto specs = makeEngines();
+    if (argc > 1 && !std::strcmp(argv[1], "--engines")) {
+        if (argc < 3) return usage(1);
+        if (!loadEngines(argv[2], specs)) return 1;
+        argc -= 2; argv += 2;
+    }
+    if (argc < 2) return runInteractive(specs);
     const std::string cmd = argv[1];
-    const auto specs = makeEngines();
     if (cmd == "--list") {
         for (size_t i = 0; i < specs.size(); ++i) std::printf("%2zu  %-22s %s\n", i + 1, specs[i].name.c_str(), specs[i].blurb.c_str());
         return 0;
@@ -3011,6 +3307,12 @@ int main(int argc, char** argv) {
             if (!renderFile(specs[i], std::string(argv[2]) + "/" + num + f + ".wav", sec)) return 1;
         }
         return 0;
+    }
+    if (cmd == "--export" && argc >= 3) {
+        double n = 0;
+        if (argc == 3) return exportEngines(argv[2], specs);
+        if (!number(argv[3], "0123456789", 1, static_cast<double>(specs.size()), n)) { std::fprintf(stderr, "Engine number must be 1 to %zu\n", specs.size()); return 1; }
+        return exportEngines(argv[2], {specs[static_cast<size_t>(n) - 1]});
     }
     if (cmd == "--test") return selfTest(specs);
     if (cmd == "--version") { std::puts("firing-order 1.4.0"); return 0; }

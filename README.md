@@ -88,6 +88,19 @@ So the V8 burble comes from its firing order, and the boxer rumble from headers 
 ./firing-order --render-all sounds 30       # every engine
 ```
 
+## Make your own engine
+
+Engines can come from a JSON file, so you can change one without building the program:
+
+```sh
+./firing-order --export engines.json                         # write all engines to a file
+./firing-order --export bike.json 15                         # or only engine 15
+./firing-order --engines bike.json                           # drive the engines in a file
+./firing-order --engines bike.json --render 1 bike.wav 30    # the other commands work too
+```
+
+Edit the numbers in any text editor and start the program again. Settings you leave out keep their defaults, and the comments at `EngineSpec` in `firing-order.cpp` say what each one does. A mistake in the file is reported with its line number. A file holds up to 30 engines and replaces the built-in ones while you use it.
+
 ## Build it yourself
 
 It is one source file. With CMake, on any system:

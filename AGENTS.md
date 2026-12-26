@@ -56,6 +56,7 @@ When the dashboard or keys change, run it live and check that it still fits in
 
 - Add it at the end of `makeEngines()`, so the other engines keep their numbers.
 - Nothing else needs a change: the README only names a few examples.
+- A new setting in `EngineSpec` also goes in `engineFields()`, so engine files can use it.
 
 ## Other people's pull requests
 

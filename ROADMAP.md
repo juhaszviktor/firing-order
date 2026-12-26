@@ -18,7 +18,6 @@ What comes next, in order. This is a hobby project, so there are no dates.
 
 - GPS mode: the engine follows the speed of a real car. Needs the browser version.
 - One key that holds both pedals, so launch control works in every terminal.
-- Engines loaded from a file, so adding one needs no compiler.
 
 ## Not planned
 
