@@ -1,0 +1,176 @@
+[
+  {
+    "name": "Trabant 601",
+    "blurb": "595 cc two-stroke twin, air-cooled, ring-a-ding-ding",
+    "kind": "two-stroke",
+    "cyl": [
+      {"fireDeg": 0, "bank": 0, "headerLen": 0.22, "header": -1},
+      {"fireDeg": 180, "bank": 0, "headerLen": 0.3, "header": -1}
+    ],
+    "litres": 0.595,
+    "boreStroke": 0.986,
+    "compression": 7.6,
+    "redline": 4500,
+    "inertia": 0.08,
+    "breath": 1.9,
+    "evo": 104,
+    "ivo": 120,
+    "walls": 0.5,
+    "burnVar": 0.15,
+    "burnDur": 56,
+    "headerDia": 0.044,
+    "exhaust": [
+      {"len": 0.35, "dia": 0.044, "lossHz": 9000, "gain": 0.98},
+      {"len": 0.3, "dia": 0.11, "lossHz": 3500, "gain": 0.94},
+      {"len": 1.3, "dia": 0.038, "lossHz": 8000, "gain": 0.97},
+      {"len": 0.4, "dia": 0.11, "lossHz": 3000, "gain": 0.93},
+      {"len": 0.25, "dia": 0.032, "lossHz": 9000, "gain": 0.98}
+    ],
+    "exNoise": 0.8,
+    "puffs": 0.5,
+    "chatter": 0.02,
+    "runnerLen": 0.14,
+    "plenum": 0.6,
+    "ductLen": 0.35,
+    "crackle": 0.1,
+    "inLevel": 0.4,
+    "mechLevel": 0.2,
+    "gearWhine": 0.35,
+    "block": [1050, 2300, 4200],
+    "mass": 690,
+    "vmax": 107,
+    "gears": 4,
+    "spread": 3.7,
+    "shiftTime": 0.4,
+    "grip": 0.6,
+    "startOpen": 1
+  },
+  {
+    "name": "Lada 2107",
+    "blurb": "1.5 L carburettor four, chain rattle, whining axle",
+    "cyl": [
+      {"fireDeg": 0, "bank": 0, "headerLen": 0.42, "header": -1},
+      {"fireDeg": 180, "bank": 0, "headerLen": 0.5, "header": -1},
+      {"fireDeg": 360, "bank": 0, "headerLen": 0.44, "header": -1},
+      {"fireDeg": 540, "bank": 0, "headerLen": 0.52, "header": -1}
+    ],
+    "litres": 1.452,
+    "boreStroke": 0.95,
+    "compression": 8.5,
+    "redline": 6000,
+    "breath": 1.1,
+    "evo": 138,
+    "evc": 370,
+    "ivo": 348,
+    "ivc": 580,
+    "friction": 1.6,
+    "burnVar": 0.07,
+    "burnDur": 62,
+    "headerDia": 0.038,
+    "exhaust": [
+      {"len": 0.9, "dia": 0.048, "lossHz": 5000, "gain": 0.96},
+      {"len": 0.35, "dia": 0.12, "lossHz": 1200, "gain": 0.86},
+      {"len": 1.2, "dia": 0.045, "lossHz": 3500, "gain": 0.95},
+      {"len": 0.5, "dia": 0.16, "lossHz": 850, "gain": 0.83},
+      {"len": 0.3, "dia": 0.038, "lossHz": 4000, "gain": 0.95}
+    ],
+    "steep": 0.35,
+    "topRasp": 0.5,
+    "exNoise": 0.38,
+    "airHz": 3800,
+    "chatter": 0.015,
+    "runnerLen": 0.24,
+    "plenum": 0.8,
+    "ductLen": 0.3,
+    "catalyst": 1,
+    "inLevel": 0.26,
+    "mechLevel": 0.22,
+    "gearWhine": 0.4,
+    "block": [900, 2000, 3800],
+    "mass": 1105,
+    "vmax": 156,
+    "gears": 4,
+    "spread": 3.67,
+    "shiftTime": 0.35,
+    "grip": 0.65,
+    "squeal": 0.4,
+    "reductionStart": true,
+    "startLoud": 1.6,
+    "starterGear": 0,
+    "starterDecay": 20,
+    "caseLevel": 0.15,
+    "startOpen": 0.2,
+    "startFast": 350,
+    "startFlare": 0.15
+  },
+  {
+    "comment": "992 cc, 73.5 x 78 mm, water-cooled, fires every 120 degrees. About 50 hp at 4250 rpm. Mass includes the driver.",
+    "name": "Wartburg 353",
+    "blurb": "1.0 L two-stroke triple, water-cooled, soft ring-ding",
+    "kind": "two-stroke",
+    "cyl": [
+      {"fireDeg": 0, "headerLen": 0.26},
+      {"fireDeg": 120, "headerLen": 0.20},
+      {"fireDeg": 240, "headerLen": 0.28}
+    ],
+    "litres": 0.992, "boreStroke": 0.942, "compression": 7.5,
+    "idle": 850, "redline": 4800, "inertia": 0.13,
+    "breath": 1.9, "evo": 104, "ivo": 120,
+    "walls": 0.3, "friction": 0.8, "burnVar": 0.13, "burnDur": 60,
+
+    "headerDia": 0.043,
+    "exhaust": [
+      {"len": 0.60, "dia": 0.048, "lossHz": 5000, "gain": 0.96},
+      {"len": 0.40, "dia": 0.120, "lossHz": 500, "gain": 0.78},
+      {"len": 1.30, "dia": 0.046, "lossHz": 4000, "gain": 0.95},
+      {"len": 0.45, "dia": 0.140, "lossHz": 350, "gain": 0.75},
+      {"len": 0.35, "dia": 0.043, "lossHz": 5000, "gain": 0.96}
+    ],
+    "steep": 0.3, "topRasp": 0.5, "exNoise": 0.4, "puffs": 0.4, "airHz": 3800,
+    "crackle": 0, "catalyst": 1,
+
+    "runnerLen": 0.16, "plenum": 0.8, "ductLen": 0.35,
+    "inLevel": 0.30, "mechLevel": 0.16, "chatter": 0.01, "gearWhine": 0.3,
+    "block": [950, 2100, 3900],
+
+    "mass": 995, "vmax": 137, "gears": 4, "spread": 4.16, "shiftTime": 0.38,
+    "grip": 0.60, "squeal": 0.4,
+    "startOpen": 0.2
+  },
+  {
+    "comment": "VAZ-2101: 1198 cc, 76 x 66 mm, fires 1-3-4-2. About 44 kW at 5600 rpm. Mass includes the driver. No catalyst in the car: the setting stops pops at the limiter.",
+    "name": "Lada 2101",
+    "blurb": "1.2 L short-stroke four, one carburettor, light and eager",
+    "cyl": [
+      {"fireDeg": 0, "headerLen": 0.42},
+      {"fireDeg": 180, "headerLen": 0.50},
+      {"fireDeg": 360, "headerLen": 0.44},
+      {"fireDeg": 540, "headerLen": 0.52}
+    ],
+    "litres": 1.198, "boreStroke": 1.152, "compression": 8.5, "rodRatio": 2.06,
+    "idle": 850, "redline": 6000, "inertia": 0.11,
+    "breath": 1.1, "evo": 138, "evc": 370, "ivo": 348, "ivc": 580,
+    "friction": 1.6, "burnVar": 0.07, "burnDur": 62,
+
+    "headerDia": 0.038,
+    "exhaust": [
+      {"len": 0.90, "dia": 0.048, "lossHz": 5000, "gain": 0.96},
+      {"len": 0.35, "dia": 0.120, "lossHz": 1200, "gain": 0.86},
+      {"len": 1.20, "dia": 0.045, "lossHz": 3500, "gain": 0.95},
+      {"len": 0.50, "dia": 0.160, "lossHz": 850, "gain": 0.83},
+      {"len": 0.30, "dia": 0.038, "lossHz": 4000, "gain": 0.95}
+    ],
+    "steep": 0.35, "topRasp": 0.5, "exNoise": 0.38, "airHz": 3800,
+    "crackle": 0, "catalyst": 1,
+
+    "runnerLen": 0.24, "plenum": 0.8, "ductLen": 0.30,
+    "inLevel": 0.26, "mechLevel": 0.22, "chatter": 0.015, "gearWhine": 0.4,
+    "block": [900, 2000, 3800],
+
+    "mass": 1030, "vmax": 146, "gears": 4, "spread": 3.75, "shiftTime": 0.35,
+    "grip": 0.65, "squeal": 0.4,
+
+    "reductionStart": true, "starterGear": 0, "startLoud": 1.6, "starterDecay": 20, "caseLevel": 0.15,
+    "startOpen": 0.2, "startFast": 350, "startFlare": 0.15
+  }
+]
